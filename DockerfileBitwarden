@@ -1,32 +1,24 @@
-# build Bitwarden CLI password manager
-# -> no official binary for arm64 platform yet
-FROM node:20 AS nodebuild
-# always use lts versions for production (=even version number)
-ARG TARGETPLATFORM
-WORKDIR /build
-# does not work anymore since some dependencies are not included in packaged version
-# RUN npm install -g @bitwarden/cli \
-#     && npm install -g pkg \
-#     && pkg /usr/local/lib/node_modules/@bitwarden/cli --output ./bw
-
-# compile bitwarden cli from source and package using package pipeline
-# ongoing PR: https://github.com/bitwarden/clients/pull/2976
-
-# version extraction taken from: https://github.com/tangowithfoxtrot/bw-docker/blob/main/Dockerfile
-RUN apt update && apt install -y curl jq
-RUN export VER=$(curl -H "Accept: application/vnd.github+json" https://api.github.com/repos/bitwarden/clients/releases | jq  -r 'sort_by(.published_at) | reverse | .[].name | select( index("CLI") )' | sed 's:.*CLI v::' | head -n 1) && \
-    curl -LO "https://github.com/bitwarden/clients/archive/refs/tags/cli-v{$VER}.tar.gz" \
-    && mkdir clients && tar -zxf cli-v${VER}.tar.gz --directory clients --strip-components=1 && cd clients && npm install -g npm@latest && npm ci
-    #curl -LO "https://github.com/bitwarden/clients/releases/download/cli-v{$VER}/bw-linux-{$VER}.zip" \
-    #&& unzip *.zip && chmod +x ./bw
-WORKDIR /build/clients/apps/cli
-# elif [ "$TARGETPLATFORM" = "linux/arm/v7" ]; then ARCHITECTURE=arm;
-RUN if [ "$TARGETPLATFORM" = "linux/amd64" ]; then ARCHITECTURE=linux-x64 && npm run dist:bit:lin && mv ./dist/bit/linux/bw ./dist/bw; \
-    elif [ "$TARGETPLATFORM" = "linux/arm64" ]; then ARCHITECTURE=linux-arm64 && npm run dist:bit:lin-arm64 && mv ./dist/bit/linux-arm64/bw ./dist/bw; \
-    else ARCHITECTURE=linux-x64; fi
-    # && npm run build:bit:prod && npm run clean && pkg . --targets ${ARCHITECTURE} --output ./dist/bw
-# available scripts: https://github.com/bitwarden/clients/blob/main/apps/cli/package.json
+# Optional Bitwarden CLI image: built on top of finance-dl:latest.
+# Downloads the official Bitwarden CLI binary (supports amd64 and arm64).
+ARG BW_VERSION=2026.11.2
+FROM debian:bookworm-slim AS bwbuild
+ARG BW_VERSION
+ARG TARGETARCH
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl unzip ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /tmp/bw
+RUN set -eux; \
+    case "${TARGETARCH}" in \
+      arm64) FILE="bw-bit-linux-arm64-${BW_VERSION}.zip" ;; \
+      *)     FILE="bw-bit-linux-${BW_VERSION}.zip" ;; \
+    esac; \
+    curl -fsSL -o "${FILE}" \
+      "https://github.com/bitwarden/clients/releases/download/cli-v${BW_VERSION}/${FILE}"; \
+    unzip -q "${FILE}"; \
+    test -x bw; \
+    install -m 0755 bw /usr/local/bin/bw
 
 FROM ghcr.io/moritzj29/finance-dl:latest
-COPY --from=nodebuild /build/clients/apps/cli/dist/bw /usr/local/bin/bw
-RUN chmod +x /usr/local/bin/bw
+COPY --from=bwbuild /usr/local/bin/bw /usr/local/bin/bw
+RUN chmod 0755 /usr/local/bin/bw
