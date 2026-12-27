@@ -15,7 +15,7 @@ jobs:
           - '3.10'
     runs-on: ${{ matrix.os }}
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         # Need full history to determine version number.
         fetch-depth: 0
