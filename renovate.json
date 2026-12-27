@@ -1,0 +1,15 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:base"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "bitwarden/clients",
+      "extractVersionTemplate": "^cli-v(?<version>.*)$",
+      "registryUrlTemplate": "https://api.github.com",
+      "managerFilePatterns": ["DockerfileBitwarden"],
+      "matchStrings": ["ARG BW_VERSION=(?<currentValue>.*)\\s*$"]
+    }
+  ]
+}
